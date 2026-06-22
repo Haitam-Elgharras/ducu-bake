@@ -2,6 +2,9 @@
 
 A local **Model Context Protocol (MCP) server** that fetches developer documentation pages and converts them into clean, token-optimized Markdown while stripping layout chrome so AI agents can read docs cheaply and accurately.
 
+> [!WARNING]
+> DocuBake fetches **raw HTML only**. Pages that render content exclusively via JavaScript (React SPAs, Next.js app-router pages, etc.) or that require authentication will return empty or near-empty results. See [Troubleshooting](#troubleshooting) below.
+
 ## What it does
 
 1. **Fetches** a documentation URL
@@ -55,7 +58,7 @@ npm test
 |-----------|--------|----------|----------------------------------------------|
 | `url`     | string | ✅        | Full `http(s)://` URL of the documentation page |
 
-**Output:** A Markdown string with a short metadata header comment:
+**Output:** A Markdown string with a short metadata header comment. The `<!-- Words : N -->` header lets agents estimate token costs before processing the full content.
 
 ```markdown
 <!-- DocuBake result -->
@@ -146,6 +149,17 @@ Once configured, ask Claude (or any MCP-aware agent):
 - **JS-rendered / SPA pages** won't work — the server fetches raw HTML only. If a framework renders content exclusively client-side, the page will appear empty after stripping.
 - **Auth-gated pages** (login walls, paid tier docs) will return a 403/401.
 - **Rate limits** — some doc sites block frequent automated fetches. The built-in 15 s timeout and polite User-Agent string reduce this risk.
+
+---
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---------|--------------|-----|
+| `ExtractionError: No extractable content remained…` | Page is JS-rendered (SPA) — raw HTML has no content nodes after stripping. | Use a browser-based fetcher or find a static mirror of the docs. |
+| `ExtractionError: Failed to fetch … HTTP 401/403` | Page requires authentication or blocks bots. | Log in and copy the raw HTML manually, or use a docs API if available. |
+| Result is mostly boilerplate / near-empty | Content selector fell back to `<body>` — check server stderr for the `[DocuBake] selectMainContent` warning. | Report the site URL as an issue so a targeted selector can be added. |
+| Word count looks too low | Markdown syntax tokens were stripped before counting (by design). | The count reflects actual prose/code words, not raw characters. |
 
 ---
 

@@ -161,7 +161,7 @@ function createTurndownService(): TurndownService {
   // Drop residual non-content tags that may survive inside content containers.
   // "svg" is not in HTMLElementTagNameMap, so we use a FilterFunction for it.
   turndown.remove(["script", "style", "noscript", "iframe", "button"]);
-  turndown.remove((node: HTMLElement) => node.nodeName === "SVG");
+  turndown.remove((node: HTMLElement) => node.nodeName.toLowerCase() === "svg");
 
   // Replace the default fenced-code-block rule with one that recovers the
   // original language hint and emits it as a fence annotation, e.g. ```typescript.
@@ -245,6 +245,9 @@ function selectMainContent(
       return candidate;
     }
   }
+  console.warn(
+    "[DocuBake] selectMainContent: no content selector exceeded the 100-char threshold — falling back to <body>.",
+  );
   return $("body");
 }
 
@@ -329,7 +332,12 @@ export async function extractDocsAsMarkdown(targetUrl: string): Promise<BakeResu
     );
   }
 
-  const wordCount = markdown.split(/\s+/).filter(Boolean).length;
+  const wordCount = markdown
+    .replace(/^#{1,6}\s+/gm, "")        // ATX headings (### ...)
+    .replace(/^-{3,}\s*$/gm, "")        // setext hr / thematic break (---)
+    .replace(/^`{3}[^\n]*\n?/gm, "")   // fenced code fence lines (``` ...)
+    .split(/\s+/)
+    .filter(Boolean).length;
 
   return { url: targetUrl, title, markdown, wordCount };
 }
