@@ -1,7 +1,28 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { extractDocsAsMarkdown, ExtractionError } from "./extractor.js";
+import { extractDocsAsMarkdown, ExtractionError, BakeResult } from "./extractor.js";
+
+// ─── In-memory cache ──────────────────────────────────────────────────────────
+
+const CACHE_TTL_MS = 5 * 60 * 1_000; // 5 minutes
+
+interface CacheEntry {
+  result: BakeResult;
+  expiresAt: number;
+}
+
+const cache = new Map<string, CacheEntry>();
+
+async function cachedExtract(url: string): Promise<BakeResult> {
+  const entry = cache.get(url);
+  if (entry && Date.now() < entry.expiresAt) {
+    return entry.result;
+  }
+  const result = await extractDocsAsMarkdown(url);
+  cache.set(url, { result, expiresAt: Date.now() + CACHE_TTL_MS });
+  return result;
+}
 
 const server = new McpServer({
   name: "DocuBake",
@@ -20,6 +41,8 @@ server.registerTool("bake_docs", {
     "",
     "Use this tool whenever you need to read documentation at a URL without",
     "wasting context tokens on site scaffolding.",
+    "",
+    "Best suited for static HTML documentation pages — not JS-rendered SPAs or auth-gated content.",
   ].join("\n"),
   inputSchema: {
     url: z
@@ -31,7 +54,7 @@ server.registerTool("bake_docs", {
   },
 }, async ({ url }) => {
   try {
-    const result = await extractDocsAsMarkdown(url);
+    const result = await cachedExtract(url);
     const header = [
       "<!-- DocuBake result -->",
       `<!-- Source : ${result.url} -->`,
